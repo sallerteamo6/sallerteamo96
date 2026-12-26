@@ -3213,9 +3213,27 @@
     if (dbReadable()) {
       try {
         var m = DB.getCoinAddresses() || {};
-        Object.keys(m).forEach(function (coin) {
-          if (disabled[coin]) return;
-          out[coin] = { net: m[coin].network || m[coin].net || '', addr: m[coin].address || m[coin].addr || '' };
+        // DB rows are keyed by (coin, network) but the deposit UI shows one
+        // card per coin symbol. Map by the row's real coin symbol (not the
+        // cache key, which used to turn "USDT/TRC-20" into a fake coin called
+        // "USDT:TRC-20") and collapse duplicate networks per coin to the
+        // active / most recently updated row.
+        var best = {};
+        Object.keys(m).forEach(function (k) {
+          var row = m[k];
+          if (!row) return;
+          var coin = String(row.coin || '').toUpperCase().trim();
+          if (!coin) return;
+          var net = String(row.network || row.net || '').trim();
+          if (disabled[coin] || (net && disabled[(coin + ':' + net).toUpperCase()])) return;
+          var ts = Date.parse(row.updated_at || row.updatedAt || '') || 0;
+          var score = (row.is_active === false ? 0 : 1e15) + ts;
+          if (!best[coin] || score >= best[coin].score) {
+            best[coin] = { score: score, net: net, addr: String(row.address || row.addr || '') };
+          }
+        });
+        Object.keys(best).forEach(function (coin) {
+          out[coin] = { net: best[coin].net, addr: best[coin].addr };
         });
         return out;
       } catch (e) {}
@@ -3226,6 +3244,7 @@
   function saveCoinAddress(coin, net, addr) {
     coin = String(coin || '').toUpperCase().trim();
     if (!coin) return { ok: false, msg: 'Coin is required' };
+    if (coin.indexOf(':') !== -1) return { ok: false, msg: 'Enter the coin symbol only (e.g. USDT); put the network in the Network field' };
     net = String(net || '').trim();
     addr = String(addr || '').trim();
     if (!addr) return { ok: false, msg: 'Address is required' };
@@ -3240,6 +3259,8 @@
   }
 
   function removeCoinAddress(coin) {
+    coin = String(coin || '').toUpperCase().trim();
+    if (!coin) return { ok: false, msg: 'Coin is required' };
     if (dbActive()) {
       DB.deleteCoinAddress(coin).catch(function () {});
       return { ok: true };

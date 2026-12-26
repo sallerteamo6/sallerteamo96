@@ -86,6 +86,18 @@ var TrustDB = (function () {
     return p || value;
   }
 
+  // coin_addresses is keyed by (coin, network) in v2. Every cache write and
+  // lookup has to use the same composite key, or one DB row turns into both
+  // "USDT" and "USDT:TRC-20" entries on the admin and deposit pages.
+  function coinAddrKey(coin, network) {
+    return String(coin == null ? '' : coin) + ':' +
+           String(network == null || network === '' ? 'DEFAULT' : network);
+  }
+  function sameCoin(a, b) {
+    return String(a == null ? '' : a).toUpperCase().trim() ===
+           String(b == null ? '' : b).toUpperCase().trim();
+  }
+
   var self = {
     url: null,
     anon: null,
@@ -1428,6 +1440,24 @@ var TrustDB = (function () {
             self_._rowAt['chat_messages:' + byId[k0].id] = Date.now();
           }
         });
+      } else if (table === 'coin_addresses') {
+        // Key on (coin, network), not coin alone: USDT-TRC20 and USDT-ERC20 are
+        // two rows. Also reconcile deletions, which the generic Object.assign
+        // branch cannot do.
+        var incoming = {};
+        rows.forEach(function (r) {
+          if (r && r.coin != null) incoming[coinAddrKey(r.coin, r.network)] = r;
+        });
+        var cur = this._cache.coinAddresses = this._cache.coinAddresses || {};
+        Object.keys(cur).forEach(function (k) {
+          if (!(k in incoming) && (self_._rowAt['coin_addresses:' + k] || 0) <= startTs) delete cur[k];
+        });
+        Object.keys(incoming).forEach(function (k) {
+          if (!cur[k] || (self_._rowAt['coin_addresses:' + k] || 0) <= startTs) {
+            cur[k] = incoming[k];
+            self_._rowAt['coin_addresses:' + k] = Date.now();
+          }
+        });
       } else if (table === 'app_settings' || table === 'admin_settings') {
         var smap = {};
         rows.forEach(function (r) { smap[r.key] = r.value; });
@@ -1676,10 +1706,20 @@ var TrustDB = (function () {
           this._rowAt['chat_messages:' + rec.id] = Date.now();
           break;
         }
-        case 'coin_addresses':
-          if (eventType === 'DELETE') delete this._cache.coinAddresses[old.coin + ':' + old.network];
-          else this._cache.coinAddresses[rec.coin + ':' + rec.network] = rec;
+        case 'coin_addresses': {
+          var oldKey = coinAddrKey(old.coin != null ? old.coin : rec.coin,
+                                   old.network != null ? old.network : rec.network);
+          if (eventType === 'DELETE') {
+            delete this._cache.coinAddresses[oldKey];
+            delete this._rowAt['coin_addresses:' + oldKey];
+          } else {
+            var newKey = coinAddrKey(rec.coin, rec.network);
+            if (eventType === 'UPDATE' && oldKey !== newKey) delete this._cache.coinAddresses[oldKey];
+            this._cache.coinAddresses[newKey] = rec;
+            this._rowAt['coin_addresses:' + newKey] = Date.now();
+          }
           break;
+        }
       }
 
       this._notify('change:' + table, { event: eventType, record: rec, old: old });
@@ -2358,48 +2398,84 @@ var TrustDB = (function () {
 
     getCoinAddresses: function () {
       var out = {};
-      Object.keys(this._cache.coinAddresses).forEach(function (k) {
-        var a = this._cache.coinAddresses[k];
-        out[k] = a;
-      }, this);
+      var src = this._cache.coinAddresses || {};
+      Object.keys(src).forEach(function (k) {
+        var a = src[k];
+        if (a) out[coinAddrKey(a.coin, a.network)] = a;
+      });
       return out;
     },
     getCoinAddress: function (coin, network) {
-      if (network) return this._cache.coinAddresses[coin + ':' + network] || null;
+      var src = this._cache.coinAddresses || {};
+      if (network) return src[coinAddrKey(coin, network)] || null;
       // v1 keyed by coin alone. v2's key is (coin, network), so a single match
       // is returned but an ambiguous coin returns the first one found, which is
       // what v1 callers expect.
       var hit = null;
-      Object.keys(this._cache.coinAddresses).forEach(function (k) {
-        if (!hit && this._cache.coinAddresses[k].coin === coin) hit = this._cache.coinAddresses[k];
-      }, this);
+      Object.keys(src).forEach(function (k) {
+        var a = src[k];
+        if (!hit && a && sameCoin(a.coin, coin)) hit = a;
+      });
       return hit;
     },
 
-    // v2 keys on (coin, network), so callers must say which network. A default
-    // is picked when the caller does not, to keep the old one-argument shape
-    // working.
+    // The admin form edits one address per coin. If this coin already has a
+    // row, update it (including a network change) instead of inserting a
+    // second row just because the operator typed the network slightly
+    // differently — that is how one edit used to duplicate the entry.
     saveCoinAddress: function (coin, net, addr) {
-      var network = net || 'DEFAULT';
-      var body = { coin: coin, network: network, address: addr, is_active: true };
+      coin = String(coin == null ? '' : coin).toUpperCase().trim();
+      var network = String(net == null ? '' : net).trim() || 'DEFAULT';
+      var nowIso = new Date().toISOString();
+      var body = { coin: coin, network: network, address: addr, is_active: true, updated_at: nowIso };
       var self_ = this;
+      var src = this._cache.coinAddresses || {};
       function apply(row) {
         var rec = row || body;
-        self_._cache.coinAddresses[rec.coin + ':' + rec.network] = rec;
+        var key = coinAddrKey(rec.coin, rec.network);
+        self_._cache.coinAddresses[key] = rec;
+        self_._rowAt['coin_addresses:' + key] = Date.now();
         self_._dispatchTrustSync('coin_addresses');
         return rec;
       }
+
+      var matches = [];
+      Object.keys(src).forEach(function (k) {
+        var a = src[k];
+        if (a && sameCoin(a.coin, coin)) matches.push(a);
+      });
+      if (matches.length) {
+        var target = null;
+        matches.forEach(function (a) {
+          if (!target && String(a.network || '').toUpperCase() === network.toUpperCase()) target = a;
+        });
+        if (!target) target = matches[0];
+        var oldKey = coinAddrKey(target.coin, target.network);
+        var patch = { address: addr, is_active: true, updated_at: nowIso };
+        if (network !== target.network) patch.network = network;
+        return this.q('coin_addresses?coin=eq.' + encodeURIComponent(target.coin) +
+                      '&network=eq.' + encodeURIComponent(target.network),
+                      { method: 'PATCH', body: patch })
+          .then(function (rows) {
+            if (!rows || !rows.length) throw new Error('coin address write failed');
+            delete self_._cache.coinAddresses[oldKey];
+            return apply(rows[0]);
+          });
+      }
+
       return this.q('coin_addresses', { method: 'POST', body: body })
         .then(function (rows) {
           if (rows && rows.length) return apply(rows[0]);
           throw new Error('no row inserted');
         })
-        .catch(function () {
+        .catch(function (err) {
+          // Another admin/session may have created this coin after our cache
+          // loaded. POST conflicts; update the existing (coin, network) row.
           return self_.q('coin_addresses?coin=eq.' + encodeURIComponent(coin) +
                          '&network=eq.' + encodeURIComponent(network),
-                         { method: 'PATCH', body: { address: addr, is_active: true } })
+                         { method: 'PATCH', body: { address: addr, is_active: true, updated_at: nowIso } })
             .then(function (rows) {
-              if (!rows || !rows.length) throw new Error('coin address write failed');
+              if (!rows || !rows.length) throw err || new Error('coin address write failed');
               return apply(rows[0]);
             });
         });
@@ -2407,25 +2483,28 @@ var TrustDB = (function () {
 
     deleteCoinAddress: function (coin, network) {
       var self_ = this;
+      var src = this._cache.coinAddresses || {};
+      var coinName = String(coin == null ? '' : coin).toUpperCase().trim();
       var targets = [];
-      if (network) {
-        targets.push({ coin: coin, network: network });
-      } else {
-        Object.keys(this._cache.coinAddresses).forEach(function (k) {
-          var a = self_._cache.coinAddresses[k];
-          if (a && a.coin === coin) targets.push({ coin: a.coin, network: a.network || 'DEFAULT' });
-        });
-        if (!targets.length) targets.push({ coin: coin, network: 'DEFAULT' });
-      }
+      Object.keys(src).forEach(function (k) {
+        var a = src[k];
+        if (!a || !sameCoin(a.coin, coinName)) return;
+        if (network && String(a.network || '').toUpperCase() !== String(network).toUpperCase()) return;
+        targets.push({ coin: a.coin, network: a.network || 'DEFAULT' });
+      });
+      if (!targets.length) targets.push({ coin: coinName, network: network || 'DEFAULT' });
 
       return Promise.all(targets.map(function (t) {
         return self_.q('coin_addresses?coin=eq.' + encodeURIComponent(t.coin) +
                        '&network=eq.' + encodeURIComponent(t.network), { method: 'DELETE' })
           .then(function () {
-            delete self_._cache.coinAddresses[t.coin + ':' + t.network];
-            return self_.addDisabledCoin(t.coin);
+            var key = coinAddrKey(t.coin, t.network);
+            delete self_._cache.coinAddresses[key];
+            delete self_._rowAt['coin_addresses:' + key];
           });
       })).then(function () {
+        return self_.addDisabledCoin(coinName);
+      }).then(function () {
         self_._dispatchTrustSync('coin_addresses');
         return true;
       });
