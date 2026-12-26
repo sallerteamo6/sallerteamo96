@@ -102,6 +102,11 @@
     var cfg = getConfigDefaults();
     if (saved && typeof saved === 'object') {
       Object.keys(DEFAULT_CONFIG).forEach(function (k) {
+        // The market API origin is build configuration, not an editable
+        // setting. app_settings is world-readable and has been tampered with
+        // before; letting a database row point this at another host would let
+        // it feed fake prices into every page.
+        if (k === 'apiBaseUrl') return;
         if (saved[k] !== undefined) cfg[k] = saved[k];
       });
     }
@@ -3197,6 +3202,28 @@
     }
   }
 
+  // Coin-address rows are editable from the admin page and arrive over the
+  // public API, so treat their fields as plain labels, not markup or layout.
+  // Strip any tags/control characters and collapse every kind of whitespace
+  // (including the non-breaking spaces that used to stretch the deposit card
+  // until it filled the screen), then cap the display length.
+  function cleanAddrLabel(value, max) {
+    var s = String(value == null ? '' : value);
+    s = s.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ');
+    s = s.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+    s = s.replace(/\s+/g, ' ').trim();
+    if (max && s.length > max) s = s.slice(0, max).trim();
+    return s;
+  }
+
+  function cleanCoinLabel(value) {
+    return String(value == null ? '' : value)
+      .replace(/<[^>]*>/g, '')
+      .replace(/[^A-Za-z0-9._-]/g, '')
+      .toUpperCase()
+      .slice(0, 16);
+  }
+
   function getCoinAddresses() {
     var out = {};
     var disabled = {};
@@ -3208,7 +3235,10 @@
     }
     Object.keys(DEFAULT_COIN_ADDRESSES).forEach(function (coin) {
       if (disabled[coin]) return;
-      out[coin] = { net: DEFAULT_COIN_ADDRESSES[coin].net, addr: DEFAULT_COIN_ADDRESSES[coin].addr };
+      out[coin] = {
+        net: cleanAddrLabel(DEFAULT_COIN_ADDRESSES[coin].net, 32),
+        addr: cleanAddrLabel(DEFAULT_COIN_ADDRESSES[coin].addr, 160)
+      };
     });
     if (dbReadable()) {
       try {
@@ -3222,14 +3252,14 @@
         Object.keys(m).forEach(function (k) {
           var row = m[k];
           if (!row) return;
-          var coin = String(row.coin || '').toUpperCase().trim();
+          var coin = cleanCoinLabel(row.coin);
           if (!coin) return;
-          var net = String(row.network || row.net || '').trim();
+          var net = cleanAddrLabel(row.network || row.net || '', 32);
           if (disabled[coin] || (net && disabled[(coin + ':' + net).toUpperCase()])) return;
           var ts = Date.parse(row.updated_at || row.updatedAt || '') || 0;
           var score = (row.is_active === false ? 0 : 1e15) + ts;
           if (!best[coin] || score >= best[coin].score) {
-            best[coin] = { score: score, net: net, addr: String(row.address || row.addr || '') };
+            best[coin] = { score: score, net: net, addr: cleanAddrLabel(row.address || row.addr || '', 160) };
           }
         });
         Object.keys(best).forEach(function (coin) {
@@ -3242,11 +3272,13 @@
   }
 
   function saveCoinAddress(coin, net, addr) {
-    coin = String(coin || '').toUpperCase().trim();
+    var rawCoin = String(coin || '').toUpperCase().trim();
+    if (!rawCoin) return { ok: false, msg: 'Coin is required' };
+    if (rawCoin.indexOf(':') !== -1) return { ok: false, msg: 'Enter the coin symbol only (e.g. USDT); put the network in the Network field' };
+    coin = cleanCoinLabel(rawCoin);
     if (!coin) return { ok: false, msg: 'Coin is required' };
-    if (coin.indexOf(':') !== -1) return { ok: false, msg: 'Enter the coin symbol only (e.g. USDT); put the network in the Network field' };
-    net = String(net || '').trim();
-    addr = String(addr || '').trim();
+    net = cleanAddrLabel(net, 40);
+    addr = cleanAddrLabel(addr, 500);
     if (!addr) return { ok: false, msg: 'Address is required' };
     if (dbActive()) {
       if (DB.enableCoin) DB.enableCoin(coin).catch(function () {});

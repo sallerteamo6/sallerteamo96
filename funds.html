@@ -9,7 +9,7 @@
   <title>Trust</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="img/logo.png">
-  <link rel="stylesheet" href="styles.css?v=20261226-deposit-fit">
+  <link rel="stylesheet" href="styles.css?v=20261226-deposit-safe">
   <style>
     /* Deposit section: explicit, responsive layout that cannot overflow or
        stretch on either narrow phones or desktop. Scoped with body class and
@@ -168,10 +168,10 @@
     .funds-page .record-info { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
     .funds-page .record-time { font-size: .8rem; color: #999; margin-top: 4px; }
   </style>
-  <script src="scripts/config.js?v=20261226-deposit-fit"></script>
+  <script src="scripts/config.js?v=20261226-deposit-safe"></script>
   <script src="scripts/supabase-client.js?v=20260926m"></script>
-    <script src="scripts/db.js?v=20261226-deposit-fit"></script>
-  <script src="app.js?v=20261226-deposit-fit"></script>
+    <script src="scripts/db.js?v=20261226-deposit-safe"></script>
+  <script src="app.js?v=20261226-deposit-safe"></script>
 </head>
 <body class="auth-page funds-page" style="background:#f5f5f5;">
 
@@ -312,6 +312,25 @@
         return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
       });
     }
+    // Coin-address values come from the shared database. Treat them as plain
+    // labels: strip markup/control characters and collapse every run of
+    // whitespace (including non-breaking spaces) so a malformed network name
+    // can never stretch or break the deposit card.
+    function cleanLabel(v, max) {
+      var s = String(v == null ? '' : v);
+      s = s.replace(/<[^>]*>/g, ' ').replace(/[<>]/g, ' ');
+      s = s.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ');
+      s = s.replace(/\s+/g, ' ').trim();
+      if (max && s.length > max) s = s.slice(0, max).trim();
+      return s;
+    }
+    function cleanCoin(v) {
+      return String(v == null ? '' : v)
+        .replace(/<[^>]*>/g, '')
+        .replace(/[^A-Za-z0-9._-]/g, '')
+        .toUpperCase()
+        .slice(0, 16);
+    }
 
     var cur = 'recharge';
     var wdMethod = 'crypto';
@@ -385,16 +404,19 @@
       var coins = Object.keys(addrs);
       var prev = activeCoin('#coinCards');
       var active = coins.indexOf(prev) !== -1 ? prev : (coins[0] || '');
-      var html = coins.map(function (c) {
+      var html = coins.map(function (raw) {
+        var c = cleanCoin(raw) || 'USDT';
+        var a = addrs[raw] || {};
         var st = COIN_STYLE[c] || { c: '#64748b', g: '#64748b,#4b5563' };
-        var net = (addrs[c].net || TrustApp.t('funds.mainnet')).toUpperCase();
+        var fallbackNet = cleanLabel(TrustApp.t('funds.mainnet'), 32) || 'Mainnet';
+        var net = (cleanLabel(a.net || fallbackNet, 32) || fallbackNet).toUpperCase();
         var icon = TrustApp.coinIconPath ? TrustApp.coinIconPath(c) : 'img/' + c.toLowerCase() + '.png';
-        return '<div class="dep-coin' + (c === active ? ' active' : '') + '" data-c="' + c + '">'
+        return '<div class="dep-coin' + (raw === active ? ' active' : '') + '" data-c="' + esc(raw) + '">'
           + '<div class="dep-coin-head">'
-          + '<span class="dep-coin-icon"><img src="' + icon + '" alt="' + c + '" onerror="this.style.display=\'none\';this.parentNode.textContent=\'' + c.charAt(0) + '\';this.parentNode.style.background=\'' + st.c + '\';">' + c.charAt(0) + '</span>'
-          + '<span class="dep-coin-sym">' + c + '</span>'
+          + '<span class="dep-coin-icon"><img src="' + esc(icon) + '" alt="' + esc(c) + '" onerror="this.style.display=\'none\';this.parentNode.textContent=\'' + esc(c.charAt(0)) + '\';this.parentNode.style.background=\'' + st.c + '\';"></span>'
+          + '<span class="dep-coin-sym">' + esc(c) + '</span>'
           + '</div>'
-          + '<span class="dep-coin-net">' + net + '</span>'
+          + '<span class="dep-coin-net">' + esc(net) + '</span>'
           + '</div>';
       }).join('');
       document.getElementById('coinCards').innerHTML = html;
@@ -429,7 +451,7 @@
     var depDenomBox = document.getElementById('depDenom');
 
     function renderDepDenom() {
-      var coin = activeCoin('#coinCards');
+      var coin = cleanCoin(activeCoin('#coinCards')) || 'USDT';
       if (coin === 'USDT') {
         depDenom = 'USDT';
         if (depDenomBox) depDenomBox.style.display = 'none';
@@ -438,9 +460,9 @@
         var opts = [coin, 'USDT'];
         if (depDenomBox) {
           depDenomBox.innerHTML = opts.map(function (c) {
-            return '<button type="button" class="currency-chip' + (depDenom === c ? ' active' : '') + '" data-d="' + c + '">'
-              + '<span class="cc-sym">' + c + '</span>'
-              + '<span class="cc-net">' + (c === 'USDT' ? 'Amount in USDT' : 'Amount in ' + c) + '</span>'
+            return '<button type="button" class="currency-chip' + (depDenom === c ? ' active' : '') + '" data-d="' + esc(c) + '">'
+              + '<span class="cc-sym">' + esc(c) + '</span>'
+              + '<span class="cc-net">' + esc(c === 'USDT' ? 'Amount in USDT' : 'Amount in ' + c) + '</span>'
               + '</button>';
           }).join('');
           depDenomBox.querySelectorAll('.currency-chip').forEach(function (el) {
@@ -472,28 +494,33 @@
     }
 
     function renderAddr() {
-      var coin = activeCoin('#coinCards');
+      var rawCoin = activeCoin('#coinCards');
+      var coin = cleanCoin(rawCoin) || 'USDT';
       var addrs = getAddrMap();
-      var a = addrs[coin] || { net: 'Mainnet', addr: '' };
+      var a = addrs[rawCoin] || {};
       var box = document.getElementById('depAddrBox');
       if (!box) return;
       var st = COIN_STYLE[coin] || { c: '#64748b', g: '#64748b,#4b5563' };
-      var net = a.net || TrustApp.t('funds.mainnet');
+      var fallbackNet = cleanLabel(TrustApp.t('funds.mainnet'), 32) || 'Mainnet';
+      var net = cleanLabel(a.net || fallbackNet, 32) || fallbackNet;
+      var addr = cleanLabel(a.addr || '', 160);
       var iconPath = TrustApp.coinIconPath ? TrustApp.coinIconPath(coin) : 'img/' + coin.toLowerCase() + '.png';
       box.innerHTML = '<div class="dep-addr-card">'
         + '<div class="dep-addr-head" style="background:linear-gradient(135deg,' + st.g + ');">'
-        + '<span class="dep-coin-badge"><img src="' + iconPath + '" alt="' + coin + '" onerror="this.style.display=\'none\';this.parentNode.textContent=\'' + coin.charAt(0) + '\';"></span>'
+        + '<span class="dep-coin-badge"><img src="' + esc(iconPath) + '" alt="' + esc(coin) + '" onerror="this.style.display=\'none\';this.parentNode.textContent=\'' + esc(coin.charAt(0)) + '\';"></span>'
         + '<div class="dep-addr-headtxt">'
-        + '<div class="dep-addr-title">' + TrustApp.t('funds.depositTitle').replace('{c}', coin) + '</div>'
-        + '<div class="dep-addr-net">' + TrustApp.t('funds.network') + ': <b>' + net + '</b><span class="dep-net-tag">' + TrustApp.t('funds.networkOnly').replace('{n}', net) + '</span></div>'
+        + '<div class="dep-addr-title">' + esc(TrustApp.t('funds.depositTitle').replace('{c}', coin)) + '</div>'
+        + '<div class="dep-addr-net">' + esc(TrustApp.t('funds.network') + ': ') + '<b>' + esc(net) + '</b><span class="dep-net-tag">' + esc(TrustApp.t('funds.networkOnly').replace('{n}', net)) + '</span></div>'
         + '</div>'
         + '</div>'
         + '<div class="dep-addr-body">'
-        + '<div class="dep-addr-row"><div class="dep-addr-value">' + a.addr + '</div><button class="copy-btn" onclick="copyText(\'' + a.addr + '\')">' + TrustApp.t('funds.copy') + '</button></div>'
+        + '<div class="dep-addr-row"><div class="dep-addr-value">' + esc(addr) + '</div><button type="button" class="copy-btn" data-addr="' + esc(addr) + '">' + esc(TrustApp.t('funds.copy')) + '</button></div>'
         + '<div class="dep-addr-warn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2" style="flex-shrink:0;margin-top:1px;"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>'
-        + '<span>' + TrustApp.t('funds.sendOnly').replace('{c}', coin).replace('{n}', net) + '</span></div>'
+        + '<span>' + esc(TrustApp.t('funds.sendOnly').replace('{c}', coin).replace('{n}', net)) + '</span></div>'
         + '</div>'
         + '</div>';
+      var copyBtn = box.querySelector('.copy-btn');
+      if (copyBtn) copyBtn.onclick = function () { copyText(this.getAttribute('data-addr') || ''); };
       renderDepDenom();
     }
 
@@ -561,10 +588,10 @@
           var sign = credit ? '+' : '-';
           var amtTxt = sign + fmtAmt(r.amount, r.coin);
           return '<div class="record-item">'
-            + '<div class="record-header"><span class="record-amount ' + (credit ? 'credit' : 'debit') + '">' + amtTxt + ' ' + r.coin + '</span>'
-            + '<span class="status-pill status-' + stCls[r.status] + '">' + stTxt[r.status] + '</span></div>'
-            + '<div class="record-info">' + TrustApp.t('funds.orderNo') + r.id + (r.note ? ' &#183; ' + r.note : '') + '</div>'
-            + '<div class="record-time">' + (r.createdAt || '').replace('T', ' ').slice(0, 16) + '</div>'
+            + '<div class="record-header"><span class="record-amount ' + (credit ? 'credit' : 'debit') + '">' + esc(amtTxt) + ' ' + esc(r.coin) + '</span>'
+            + '<span class="status-pill status-' + esc(stCls[r.status]) + '">' + esc(stTxt[r.status] || '') + '</span></div>'
+            + '<div class="record-info">' + esc(TrustApp.t('funds.orderNo') + (r.id == null ? '' : r.id)) + (r.note ? ' &#183; ' + esc(r.note) : '') + '</div>'
+            + '<div class="record-time">' + esc(String(r.createdAt || '').replace('T', ' ').slice(0, 16)) + '</div>'
             + '</div>';
         }).join('');
       }
