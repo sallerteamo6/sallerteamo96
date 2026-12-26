@@ -223,7 +223,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubunt
 .loading-state{text-align:center;color:#9ca3af;padding:3rem 1rem}
 
 /* ============ FUNDS ============ */
-.funds-page{min-height:100vh;background:#f5f5f5;padding-bottom:20px}
+.funds-page{min-height:100vh;background:#f5f5f5;padding-bottom:20px;overflow-x:clip}
 .tabs-container{display:flex;background:#fff;margin-top:1px;position:sticky;top:57px;z-index:50}
 .tab-item{flex:1;text-align:center;padding:15px 0;font-size:15px;font-weight:500;color:#666;cursor:pointer;border:none;background:#fff;position:relative;transition:color .3s}
 .tab-item.active{color:#2789ef;font-weight:600}
@@ -249,29 +249,38 @@ textarea.form-input{height:auto;padding:12px 15px;resize:vertical}
 .network-hint{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:#5b6472;background:#f3f6fb;border:1px solid #e4e9f2;border-radius:8px;padding:5px 10px}
 .network-hint b{color:#1652f0}
 .net-dot{width:7px;height:7px;border-radius:50%;background:#07c160;flex-shrink:0}
-.dep-coins{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-@media (min-width:480px){.dep-coins{grid-template-columns:repeat(4,1fr)}}
-.dep-coin{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;border:1.5px solid #e6e9ef;border-radius:14px;cursor:pointer;background:#fff;transition:all .2s;-webkit-user-select:none;user-select:none}
+.dep-coins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:100%;min-width:0}
+@media (min-width:480px){.dep-coins{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.dep-coin{display:flex;flex-direction:column;align-items:center;gap:4px;padding:12px 8px;border:1.5px solid #e6e9ef;border-radius:14px;cursor:pointer;background:#fff;transition:all .2s;-webkit-user-select:none;user-select:none;min-width:0;width:100%;max-width:100%;overflow:hidden}
 .dep-coin:hover{border-color:#c9d2e0}
 .dep-coin.active{border-color:#2789ef;background:#eef5ff;box-shadow:0 2px 8px rgba(39,137,239,.12)}
-.dep-coin-head{display:flex;align-items:center;gap:7px;justify-content:center}
+.dep-coin-head{display:flex;align-items:center;gap:7px;justify-content:center;min-width:0;max-width:100%}
 .dep-coin-icon{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px;background:#f1f5f9;overflow:hidden;flex:0 0 30px}
 .dep-coin-icon img{width:22px;height:22px;object-fit:contain;display:block}
-.dep-coin-sym{font-size:13px;font-weight:700;color:#222}
-.dep-coin-net{font-size:10.5px;color:#8a94a6}
+.dep-coin-sym{font-size:13px;font-weight:700;color:#222;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dep-coin-net{font-size:10.5px;color:#8a94a6;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center}
 .dep-coin.active .dep-coin-net{color:#2789ef}
-.dep-addr-card{overflow:hidden;border-radius:14px;border:1px solid #e6e9ef;background:#fff}
-.dep-addr-head{display:flex;align-items:center;gap:12px;padding:16px}
+.dep-addr-card{overflow:hidden;border-radius:14px;border:1px solid #e6e9ef;background:#fff;width:100%;max-width:100%;min-width:0}
+.dep-addr-head{display:flex;align-items:center;gap:12px;padding:16px;min-width:0}
 .dep-coin-badge{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:12px;flex-shrink:0;background:#fff;overflow:hidden}
 .dep-coin-badge img{width:28px;height:28px;object-fit:contain;display:block}
-.dep-addr-headtxt{color:#fff}
-.dep-addr-title{font-size:16px;font-weight:800}
-.dep-addr-net{font-size:12px;opacity:.92;margin-top:2px}
-.dep-net-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.22);font-size:10px;font-weight:700;vertical-align:1px}
-.dep-addr-body{padding:14px 16px 16px}
-.dep-addr-row{display:flex;align-items:center;gap:8px;background:#f6f8fb;border:1px solid #e6e9ef;border-radius:10px;padding:10px 6px 10px 12px}
-.dep-addr-value{flex:1;font-size:13px;font-family:Consolas,Menlo,monospace;color:#1a2333;word-break:break-all;line-height:1.4}
-.dep-addr-warn{display:flex;align-items:flex-start;gap:6px;margin-top:10px;font-size:12px;color:#8a94a6;line-height:1.5}
+.dep-addr-headtxt{color:#fff;min-width:0;flex:1;overflow-wrap:anywhere}
+.dep-addr-title{font-size:16px;font-weight:800;overflow-wrap:anywhere}
+.dep-addr-net{font-size:12px;opacity:.92;margin-top:2px;overflow-wrap:anywhere}
+.dep-net-tag{display:inline-block;margin-left:6px;padding:2px 8px;border-radius:99px;background:rgba(255,255,255,.22);font-size:10px;font-weight:700;vertical-align:1px;max-width:100%}
+.dep-addr-body{padding:14px 16px 16px;min-width:0}
+.dep-addr-row{display:flex;align-items:center;gap:8px;background:#f6f8fb;border:1px solid #e6e9ef;border-radius:10px;padding:10px 6px 10px 12px;min-width:0;max-width:100%}
+.dep-addr-value{flex:1;min-width:0;font-size:13px;font-family:Consolas,Menlo,monospace;color:#1a2333;word-break:break-all;overflow-wrap:anywhere;line-height:1.4}
+.dep-addr-warn{display:flex;align-items:flex-start;gap:6px;margin-top:10px;font-size:12px;color:#8a94a6;line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.dep-addr-warn span{min-width:0}
+.funds-page .copy-btn{flex-shrink:0}
+.funds-page .form-section,.funds-page #formRecharge,.funds-page .page{min-width:0;max-width:100%}
+.funds-page .form-input,.funds-page .proof-uploader,.funds-page .tips-section{max-width:100%;min-width:0}
+.funds-page .proof-title,.funds-page .proof-sub,.funds-page .proof-file{overflow-wrap:anywhere;word-break:break-word}
+.funds-page .currency-chips{max-width:100%;min-width:0}
+.funds-page .currency-chip .cc-sym,.funds-page .currency-chip .cc-net{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.funds-page .record-item{min-width:0;max-width:100%;overflow-wrap:anywhere}
+.funds-page .record-info{overflow-wrap:anywhere;word-break:break-word}
 .proof-uploader{margin-top:4px;border:2px dashed #cfd8e6;border-radius:16px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .25s;background:#fafcff}
 .proof-uploader:hover{border-color:#2789ef;background:#eef5ff}
 .proof-uploader.attached{border-style:solid;border-color:#2ecc71;background:#f0fdf5}
