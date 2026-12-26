@@ -9,11 +9,169 @@
   <title>Trust</title>
   <link rel="icon" type="image/png" href="favicon.png">
   <link rel="apple-touch-icon" href="img/logo.png">
-  <link rel="stylesheet" href="styles.css?v=20260927-wallet8">
-  <script src="scripts/config.js?v=20260927-wallet8"></script>
+  <link rel="stylesheet" href="styles.css?v=20261226-deposit-fit">
+  <style>
+    /* Deposit section: explicit, responsive layout that cannot overflow or
+       stretch on either narrow phones or desktop. Scoped with body class and
+       ID so no cached/general stylesheet rule can override the structure. */
+    .funds-page #formRecharge,
+    .funds-page #formRecharge .form-section { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+    .funds-page .dep-coins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; max-width: 100%; min-width: 0; }
+    @media (min-width: 480px) { .funds-page .dep-coins { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .funds-page .dep-coin { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; box-sizing: border-box; }
+    .funds-page .dep-coin-head { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 6px; max-width: 100%; min-width: 0; }
+    .funds-page .dep-coin-icon { flex: 0 0 30px; width: 30px; height: 30px; }
+    .funds-page .dep-coin-sym { min-width: 0; max-width: 100%; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .funds-page .dep-coin-net { display: block; width: 100%; max-width: 100%; min-width: 0; text-align: center; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .funds-page .dep-addr-card { display: block; width: 100%; max-width: 100%; min-width: 0; overflow: hidden; border-radius: 14px; box-sizing: border-box; }
+    .funds-page .dep-addr-head {
+      display: grid !important;
+      grid-template-columns: 40px minmax(0, 1fr) !important;
+      align-items: center !important;
+      column-gap: 12px !important;
+      row-gap: 0 !important;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      padding: 16px;
+      box-sizing: border-box;
+    }
+    .funds-page .dep-coin-badge {
+      grid-column: 1 !important;
+      width: 40px !important;
+      height: 40px !important;
+      min-width: 40px;
+      margin: 0;
+      border-radius: 50%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .funds-page .dep-coin-badge img { width: 28px; height: 28px; object-fit: contain; }
+    .funds-page .dep-addr-headtxt {
+      grid-column: 2 !important;
+      display: block !important;
+      flex: none !important;
+      min-width: 0 !important;
+      width: auto;
+      max-width: 100%;
+      margin: 0;
+      padding: 0;
+      color: #fff;
+      text-align: left;
+    }
+    .funds-page .dep-addr-title {
+      display: block;
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.3;
+      font-weight: 800;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .funds-page .dep-addr-net {
+      display: block;
+      margin-top: 2px;
+      font-size: 12px;
+      line-height: 1.5;
+      opacity: .92;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .funds-page .dep-addr-net b { font-weight: 700; }
+    .funds-page .dep-net-tag {
+      display: inline-block;
+      width: auto;
+      height: auto;
+      max-width: 100%;
+      margin-left: 6px;
+      padding: 2px 8px;
+      border-radius: 99px;
+      background: rgba(255, 255, 255, .22);
+      font-size: 10px;
+      line-height: 1.4;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      vertical-align: middle;
+      box-sizing: border-box;
+    }
+    .funds-page .dep-addr-body { display: block; width: 100%; max-width: 100%; min-width: 0; padding: 14px 16px 16px; box-sizing: border-box; }
+    .funds-page .dep-addr-row {
+      display: grid !important;
+      grid-template-columns: minmax(0, 1fr) auto !important;
+      align-items: center !important;
+      gap: 8px !important;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      margin: 0;
+      padding: 10px 6px 10px 12px;
+      box-sizing: border-box;
+    }
+    .funds-page .dep-addr-value {
+      min-width: 0 !important;
+      max-width: 100%;
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.4;
+      font-weight: 700;
+      word-break: break-all;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+    .funds-page .dep-addr-row .copy-btn { justify-self: end; flex: none; white-space: nowrap; }
+    .funds-page .dep-addr-warn {
+      display: grid !important;
+      grid-template-columns: 14px minmax(0, 1fr) !important;
+      align-items: start !important;
+      column-gap: 6px !important;
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      margin-top: 10px;
+      padding: 0;
+      font-size: 12px;
+      line-height: 1.5;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .funds-page .dep-addr-warn svg { width: 14px !important; height: 14px !important; margin-top: 2px; }
+    .funds-page .dep-addr-warn span { display: block; min-width: 0; max-width: 100%; margin: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+    .funds-page .proof-uploader, .funds-page .proof-title, .funds-page .proof-sub, .funds-page .proof-file { max-width: 100%; overflow-wrap: anywhere; }
+    .funds-page .tips-section span { min-width: 0; overflow-wrap: anywhere; }
+    .funds-page .record-item {
+      display: block !important;
+      min-width: 0;
+      max-width: 100%;
+      padding: 15px;
+      margin: 0 0 10px;
+      background: #f9f9f9;
+      border-radius: 8px;
+      overflow-wrap: anywhere;
+    }
+    .funds-page .record-item + .record-item { margin-top: 0; }
+    .funds-page .record-item:hover { background: #f9f9f9; }
+    .funds-page .record-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      min-width: 0;
+      margin-bottom: 6px;
+    }
+    .funds-page .record-amount { font-weight: 600; font-size: 16px; white-space: nowrap; }
+    .funds-page .record-info { min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+    .funds-page .record-time { font-size: .8rem; color: #999; margin-top: 4px; }
+  </style>
+  <script src="scripts/config.js?v=20261226-deposit-fit"></script>
   <script src="scripts/supabase-client.js?v=20260926m"></script>
-    <script src="scripts/db.js?v=20260927-wallet8"></script>
-  <script src="app.js?v=20260927-wallet8"></script>
+    <script src="scripts/db.js?v=20261226-deposit-fit"></script>
+  <script src="app.js?v=20261226-deposit-fit"></script>
 </head>
 <body class="auth-page funds-page" style="background:#f5f5f5;">
 

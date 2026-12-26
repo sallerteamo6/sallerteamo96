@@ -279,8 +279,14 @@ textarea.form-input{height:auto;padding:12px 15px;resize:vertical}
 .funds-page .proof-title,.funds-page .proof-sub,.funds-page .proof-file{overflow-wrap:anywhere;word-break:break-word}
 .funds-page .currency-chips{max-width:100%;min-width:0}
 .funds-page .currency-chip .cc-sym,.funds-page .currency-chip .cc-net{max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.funds-page .record-item{min-width:0;max-width:100%;overflow-wrap:anywhere}
-.funds-page .record-info{overflow-wrap:anywhere;word-break:break-word}
+.funds-page .tips-section span{min-width:0;overflow-wrap:anywhere}
+.funds-page .record-item{display:block;min-width:0;max-width:100%;padding:15px;margin:0 0 10px;background:#f9f9f9;border-radius:8px;overflow-wrap:anywhere}
+.funds-page .record-item + .record-item{margin-top:0}
+.funds-page .record-item:hover{background:#f9f9f9}
+.funds-page .record-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 10px;min-width:0;margin-bottom:6px}
+.funds-page .record-amount{font-weight:600;font-size:16px;white-space:nowrap}
+.funds-page .record-info{min-width:0;max-width:100%;overflow-wrap:anywhere;word-break:break-word}
+.funds-page .record-time{font-size:.8rem;color:#999;margin-top:4px}
 .proof-uploader{margin-top:4px;border:2px dashed #cfd8e6;border-radius:16px;padding:24px 16px;text-align:center;cursor:pointer;transition:all .25s;background:#fafcff}
 .proof-uploader:hover{border-color:#2789ef;background:#eef5ff}
 .proof-uploader.attached{border-style:solid;border-color:#2ecc71;background:#f0fdf5}
