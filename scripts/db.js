@@ -1548,7 +1548,7 @@ var TrustDB = (function () {
       var path = window.location.pathname;
       if (/chat|service/.test(path)) return ['users','chat_messages'];
       if (/admin-users/.test(path)) return ['users','balances','verifications','app_settings'];
-      if (/funds/.test(path)) return ['users','transactions','balances','verifications','loans'];
+      if (/funds/.test(path)) return ['users','transactions','balances','verifications','loans','coin_addresses','app_settings'];
       if (/admin-adjust/.test(path)) return ['users','balances','transactions'];
       if (/loan/.test(path)) return ['users','loans','balances'];
       if (/authentication|advanced-auth|admin-verify/.test(path)) return ['users','verifications'];
@@ -1560,6 +1560,7 @@ var TrustDB = (function () {
       // investment_products carries the plan name and rate, so the order shows
       // which product it belongs to instead of a bare "AI Quant".
       if (/ai\.html|admin-quants/.test(path)) return ['users','balances','investments','investment_products'];
+      if (/admin-addresses/.test(path)) return ['users','coin_addresses'];
       return ['users','balances'];
     },
 
@@ -2382,9 +2383,15 @@ var TrustDB = (function () {
       var network = net || 'DEFAULT';
       var body = { coin: coin, network: network, address: addr, is_active: true };
       var self_ = this;
+      function apply(row) {
+        var rec = row || body;
+        self_._cache.coinAddresses[rec.coin + ':' + rec.network] = rec;
+        self_._dispatchTrustSync('coin_addresses');
+        return rec;
+      }
       return this.q('coin_addresses', { method: 'POST', body: body })
         .then(function (rows) {
-          if (rows && rows.length) return rows[0];
+          if (rows && rows.length) return apply(rows[0]);
           throw new Error('no row inserted');
         })
         .catch(function () {
@@ -2393,17 +2400,35 @@ var TrustDB = (function () {
                          { method: 'PATCH', body: { address: addr, is_active: true } })
             .then(function (rows) {
               if (!rows || !rows.length) throw new Error('coin address write failed');
-              return rows[0];
+              return apply(rows[0]);
             });
         });
     },
 
     deleteCoinAddress: function (coin, network) {
-      var net = network || 'DEFAULT';
       var self_ = this;
-      return this.q('coin_addresses?coin=eq.' + encodeURIComponent(coin) +
-                    '&network=eq.' + encodeURIComponent(net), { method: 'DELETE' })
-        .then(function () { return self_.addDisabledCoin(coin + ':' + net); });
+      var targets = [];
+      if (network) {
+        targets.push({ coin: coin, network: network });
+      } else {
+        Object.keys(this._cache.coinAddresses).forEach(function (k) {
+          var a = self_._cache.coinAddresses[k];
+          if (a && a.coin === coin) targets.push({ coin: a.coin, network: a.network || 'DEFAULT' });
+        });
+        if (!targets.length) targets.push({ coin: coin, network: 'DEFAULT' });
+      }
+
+      return Promise.all(targets.map(function (t) {
+        return self_.q('coin_addresses?coin=eq.' + encodeURIComponent(t.coin) +
+                       '&network=eq.' + encodeURIComponent(t.network), { method: 'DELETE' })
+          .then(function () {
+            delete self_._cache.coinAddresses[t.coin + ':' + t.network];
+            return self_.addDisabledCoin(t.coin);
+          });
+      })).then(function () {
+        self_._dispatchTrustSync('coin_addresses');
+        return true;
+      });
     },
 
     // v1 kept a "disabled coins" list in admin_settings. v2 uses app_settings;
